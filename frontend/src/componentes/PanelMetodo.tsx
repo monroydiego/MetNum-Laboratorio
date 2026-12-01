@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, BookOpen, Clapperboard, Dices, Eraser, PlugZap, RefreshCw, Sigma } from 'lucide-react';
 import { useCatalogo } from '../catalogo/contexto';
-import { calcular, ErrorApi, mensajeDeError, obtenerProblema } from '../services/apiClient';
+import { calcular, calcularIntegralAnalitica, ErrorApi, mensajeDeError, obtenerProblema } from '../services/apiClient';
 import type { EvidenciaDTO, MetodoInfoDTO, ResultadoNumericoDTO } from '../types/numericos';
 import type { ProblemaAsignado } from '../juego/estado';
 import {
@@ -15,6 +15,8 @@ import {
   type ValoresFormulario,
 } from '../utilidades/esquema';
 import { FormularioMetodo } from './FormularioMetodo';
+import { IntegralProblema, SLUGS_INTEGRAL } from './IntegralProblema';
+import { PasosKatex } from './PasosKatex';
 import { PanelProblema } from './PanelProblema';
 import { Resolucion } from './Resolucion';
 import { ROMANOS } from '../juego/mapa';
@@ -107,6 +109,10 @@ function PanelConMetodo({ metodo, modo, matricula, nivel, onResuelto, onEvidenci
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoNumericoDTO | null>(null);
   const [entrada, setEntrada] = useState<Record<string, unknown>>({});
+  // Modo profesor · Integración: procedimiento analítico de la integral (se muestra antes del método).
+  const conAnalitica = modo === 'profesor' && SLUGS_INTEGRAL.has(metodo.slug);
+  const [analitica, setAnalitica] = useState<ResultadoNumericoDTO | null>(null);
+  const [errorAnalitica, setErrorAnalitica] = useState<string | null>(null);
   const autoProblema = modo !== 'consulta';
   const [generando, setGenerando] = useState(autoProblema);
   const resultadosRef = useRef<HTMLDivElement>(null);
@@ -133,6 +139,8 @@ function PanelConMetodo({ metodo, modo, matricula, nivel, onResuelto, onEvidenci
         setValores(valoresDesdeEjemplo(campos, problema));
         setErrores({});
         setResultado(null); // el resultado anterior pertenece al problema anterior
+        setAnalitica(null);
+        setErrorAnalitica(null);
       } catch (err) {
         if (vigente()) setErrorGeneral(`No se pudo generar un problema: ${mensajeDeError(err)}`);
       } finally {
@@ -163,7 +171,20 @@ function PanelConMetodo({ metodo, modo, matricula, nivel, onResuelto, onEvidenci
     }
     setCargando(true);
     try {
-      const r = await calcular(metodo.slug, payload);
+      // La integral analítica es complementaria: si falla, el método se muestra igual con un aviso.
+      const [r, a] = await Promise.all([
+        calcular(metodo.slug, payload),
+        conAnalitica
+          ? calcularIntegralAnalitica({
+              funcion: String(payload.funcion ?? ''),
+              a: String(payload.a ?? ''),
+              b: String(payload.b ?? ''),
+              decimales: typeof payload.decimales === 'number' ? payload.decimales : undefined,
+            }).catch((err: unknown) => mensajeDeError(err))
+          : Promise.resolve(null),
+      ]);
+      setAnalitica(a !== null && typeof a === 'object' ? a : null);
+      setErrorAnalitica(typeof a === 'string' ? a : null);
       setResultado(r);
       setEntrada(payload);
       onResuelto?.(r);
@@ -230,6 +251,12 @@ function PanelConMetodo({ metodo, modo, matricula, nivel, onResuelto, onEvidenci
       </form>
 
       <div ref={resultadosRef} className="flex min-w-0 scroll-mt-4 flex-col gap-6" aria-live="polite">
+        {/* Integración (modo profesor): la integral con KaTeX encabeza el procedimiento; sigue a los datos escritos. */}
+        {conAnalitica && !resultado && String(valores.funcion ?? '').trim() && (
+          <section className="tarjeta p-4 sm:p-5">
+            <IntegralProblema entrada={{ funcion: valores.funcion, a: valores.a, b: valores.b }} variante="profesor" />
+          </section>
+        )}
         {!resultado ? (
           <div className="semitono flex flex-col items-start gap-3 rounded-xl border-[length:var(--trazo-fino)] border-dashed border-tinta/40 p-6">
             <span className="grid size-12 place-items-center rounded-full border-[length:var(--trazo-medio)] border-tinta bg-papel shadow-tinta-sm" aria-hidden>
@@ -243,6 +270,27 @@ function PanelConMetodo({ metodo, modo, matricula, nivel, onResuelto, onEvidenci
           </div>
         ) : (
           <>
+            {conAnalitica && (analitica || errorAnalitica) && (
+              <section className="flex flex-col gap-4" aria-label="Procedimiento de la integral">
+                <header className="intertitulo rounded-sm">
+                  <h3 className="m-0 text-h3">Resolución de la integral</h3>
+                  <p className="m-0 mt-1 text-sm">Primero se integra f(x) y se evalúa de a a b; después se resuelve por el método.</p>
+                </header>
+                {errorAnalitica && (
+                  <p role="alert" className="m-0 flex items-start gap-2 rounded-xl border-[length:var(--trazo-fino)] border-hostil bg-papel px-3 py-2 text-sm text-hostil">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+                    No se pudo integrar de forma analítica: {errorAnalitica}
+                  </p>
+                )}
+                {analitica?.advertencias.map((t, i) => (
+                  <p key={i} className="m-0 flex items-start gap-2 rounded-xl border-[length:var(--trazo-fino)] border-tinta bg-ambar-2/15 px-3 py-2 text-sm text-tinta">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+                    {t}
+                  </p>
+                ))}
+                {analitica && <PasosKatex pasos={analitica.pasos} />}
+              </section>
+            )}
             <Resolucion slug={metodo.slug} resultado={resultado} entrada={entrada} matricula={matricula} nivel={nivel} onEvidencia={onEvidencia} />
           </>
         )}

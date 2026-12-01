@@ -17,7 +17,7 @@ import mpmath
 from mpmath import mpf
 
 from app.domain.entities import Columna, Matriz, Paso, ResultadoNumerico, Serie
-from app.domain.funciones import ErrorMetodo, FuncionUsuario
+from app.domain.funciones import ErrorMetodo, FuncionUsuario, IntegrableAnaliticamente
 from app.use_cases._comun import DECIMALES_LIBRO, flt, fmt, muestrear, tex
 
 # ---------------------------------------------------------------------------
@@ -399,4 +399,58 @@ def tablas_newton_cotes(tipo: Literal["cerradas", "abiertas", "ambas"] = "ambas"
                             r"I = \alpha h \sum_{i=0}^{n+2} w_i\, f(a + ih), \qquad h = \frac{b - a}{n + 2}"))
         r.matrices.append(tabla(TABLA_ABIERTAS, TITULO_ABIERTAS, 9))
     r.resultado["tipo"] = tipo
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Procedimiento analítico (Modo profesor): se muestra ANTES de la resolución por el método del libro
+# ---------------------------------------------------------------------------
+def integral_analitica(
+    funcion: IntegrableAnaliticamente,
+    a: str,
+    b: str,
+    decimales: int = DECIMALES_LIBRO,
+) -> ResultadoNumerico:
+    """I = ∫_a^b f(x) dx resuelta de forma analítica: se integra f(x), se evalúa de a a b y se obtiene I.
+
+    Sirve de referencia para comparar con la aproximación del método. Usa solo f(x), a, b, x e I.
+    """
+    a_txt, b_txt = a.strip(), b.strip()
+    if not a_txt or not b_txt:
+        raise ErrorMetodo("Escribe los límites de integración a y b")
+    d = decimales
+    r = ResultadoNumerico(metodo="integral-analitica", nombre_libro="Integral definida", pagina=52)
+    r.pasos.append(Paso("Integral a resolver", rf"I = \int_{{{a_txt}}}^{{{b_txt}}} \left({funcion.latex}\right) dx"))
+
+    exacta = funcion.integral_definida(a_txt, b_txt)
+    if exacta.antiderivada is None:
+        r.advertencias.append(
+            f"f(x) = {funcion.texto} no tiene una antiderivada elemental: no se puede integrar a mano; "
+            "el valor de I se obtuvo numéricamente."
+        )
+        r.pasos.append(Paso("Sin antiderivada elemental", rf"\boxed{{I \approx {fmt(exacta.valor, d)}}}"))
+    else:
+        F = exacta.antiderivada
+        # Integral DEFINIDA: los límites a y b acompañan al resultado desde que se integra (sin + C).
+        limites = rf"_{{{a_txt}}}^{{{b_txt}}}"
+        r.pasos.append(
+            Paso(
+                "Integrando f(x)",
+                rf"I = \int_{{{a_txt}}}^{{{b_txt}}} \left({funcion.latex}\right) dx = \left[{F}\right]{limites}",
+            )
+        )
+        r.pasos.append(
+            Paso(
+                "Evaluando de a a b",
+                rf"I = \left[{F}\right]{limites}"
+                rf" = \left({_sustituir(F, b_txt)}\right) - \left({_sustituir(F, a_txt)}\right)",
+            )
+        )
+        r.pasos.append(
+            Paso("Simplificando", rf"I = \left({exacta.en_b}\right) - \left({exacta.en_a}\right) = {exacta.exacto}")
+        )
+        aproximado = fmt(exacta.valor, d)
+        final = exacta.exacto if exacta.exacto == aproximado else rf"{exacta.exacto} \approx {aproximado}"
+        r.pasos.append(Paso("Resultado exacto", rf"\boxed{{I = {final}}}"))
+    r.resultado["I"] = fmt(exacta.valor, d)
     return r

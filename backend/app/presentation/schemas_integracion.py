@@ -17,5 +17,14 @@ class IntegracionIn(BaseModel):
     decimales: int = Field(9, ge=1, le=30)
 
 
+class IntegralAnaliticaIn(BaseModel):
+    """Procedimiento analítico de I = ∫_a^b f(x) dx (Modo profesor, antes de la resolución del método)."""
+
+    funcion: str = Field(description="f(x), p. ej. 1/(1+x^2)")
+    a: str = Field(description="a (límite inferior)")
+    b: str = Field(description="b (límite superior)")
+    decimales: int = Field(9, ge=1, le=30)
+
+
 class TablasNewtonCotesIn(BaseModel):
     tipo: Literal["cerradas", "abiertas", "ambas"] = Field("ambas", description="Tabla(s) a mostrar")

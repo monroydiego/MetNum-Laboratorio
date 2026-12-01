@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 import app.presentation.metodos  # noqa: F401 — registra todos los métodos
+from app.infrastructure.math_parser import crear_funcion
 from app.presentation.problemas import problema_con_resultado, resolver_si_es_valido, revisar_problema
 from app.presentation.registro import REGISTRO, MetodoRegistrado
 from app.presentation.routes_docente import imagen_subida, obtener_caso_uso
@@ -19,7 +20,9 @@ from app.presentation.schemas import (
     RevisionOut,
     VerificacionOut,
 )
+from app.presentation.schemas_integracion import IntegralAnaliticaIn
 from app.use_cases import respuesta_problema as rp
+from app.use_cases.integracion import integral_analitica
 from app.use_cases.gestionar_evidencia import GestionarEvidencia
 
 router = APIRouter(prefix="/api/calcular", tags=["cálculo"])
@@ -47,6 +50,15 @@ for _m in REGISTRO.values():
         responses={422: {"model": ErrorOut}},
         summary=_m.nombre_libro,
     )
+
+
+@router.post("/integral-analitica", response_model=ResultadoOut, responses={422: {"model": ErrorOut}},
+             summary="Integral definida (procedimiento analítico)")
+def calcular_integral_analitica(datos: IntegralAnaliticaIn) -> ResultadoOut:
+    """I = ∫_a^b f(x) dx resuelta a mano (antiderivada y evaluación de a a b). No es un método del catálogo:
+    el Modo profesor la muestra antes de la resolución por Trapezoidal, Newton – Cotes o Simpson."""
+    funcion = crear_funcion(datos.funcion, ("x",))
+    return ResultadoOut.model_validate(asdict(integral_analitica(funcion, datos.a, datos.b, datos.decimales)))
 
 
 def _info(m: MetodoRegistrado) -> dict[str, Any]:

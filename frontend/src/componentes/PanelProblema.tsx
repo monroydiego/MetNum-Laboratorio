@@ -11,6 +11,7 @@ import { ROMANOS } from '../juego/mapa';
 import { esMatriculaValida, limpiarMatricula, MATRICULA_DIGITOS, MENSAJE_MATRICULA } from '../juego/matricula';
 import { VIDA_POR_RESPUESTA_INCORRECTA, type ProblemaAsignado } from '../juego/estado';
 import { FormularioMetodo } from './FormularioMetodo';
+import { CAMPOS_EN_INTEGRAL, IntegralProblema, SLUGS_INTEGRAL } from './IntegralProblema';
 import { NombreResultado } from './Latex';
 import { Resolucion } from './Resolucion';
 
@@ -39,6 +40,9 @@ export function PanelProblema(props: Props) {
   const { metodo, nivel, yaResuelto, onResuelto, onIncorrecta, onEvidencia, onMatricula, vida, vidas } = props;
   const id = useId();
   const campos = useMemo(() => camposDesdeEsquema(metodo.esquema_entrada), [metodo]);
+  // Integración: f(x), a y b se leen en la integral (KaTeX); el formulario solo muestra el resto (n…).
+  const esIntegral = SLUGS_INTEGRAL.has(metodo.slug);
+  const camposVisibles = useMemo(() => (esIntegral ? campos.filter((c) => !CAMPOS_EN_INTEGRAL.has(c.clave)) : campos), [campos, esIntegral]);
   const [actual, setActual] = useState<ProblemaAsignado | null>(null);
   const [valores, setValores] = useState<ValoresFormulario>(() => valoresIniciales(campos));
   const [respuesta, setRespuesta] = useState<Record<string, string>>({});
@@ -225,7 +229,14 @@ export function PanelProblema(props: Props) {
               <p className="m-0 mt-1 text-sm">Resuélvelo a mano con el método del libro, en tu cuaderno.</p>
             </header>
             <div className="p-4 pt-2 sm:p-5 sm:pt-3 [&_.campo:disabled]:cursor-default [&_.campo:disabled]:border-[length:var(--trazo-fino)] [&_.campo:disabled]:bg-panel-2 [&_.campo:disabled]:shadow-none [&_.editor-control]:hidden">
-              <FormularioMetodo campos={campos} valores={valores} errores={{}} onCambio={SIN_EFECTO} deshabilitado />
+              {esIntegral && (
+                <div className={camposVisibles.length ? 'mb-4' : ''}>
+                  <IntegralProblema entrada={actual.entrada} />
+                </div>
+              )}
+              {camposVisibles.length > 0 && (
+                <FormularioMetodo campos={camposVisibles} valores={valores} errores={{}} onCambio={SIN_EFECTO} deshabilitado />
+              )}
             </div>
           </section>
 

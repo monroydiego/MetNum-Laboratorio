@@ -10,6 +10,14 @@ export interface IntegracionIn {
   decimales?: number; // 1..30, por defecto 9
 }
 
+/** Entrada de POST /api/calcular/integral-analitica (Modo profesor: procedimiento analítico de la integral). */
+export interface IntegralAnaliticaIn {
+  funcion: string; // f(x)
+  a: string; // límite inferior
+  b: string; // límite superior
+  decimales?: number; // 1..30, por defecto 9
+}
+
 export type TipoTablaNewtonCotes = 'cerradas' | 'abiertas' | 'ambas';
 
 /** Entrada de tablas-newton-cotes. */

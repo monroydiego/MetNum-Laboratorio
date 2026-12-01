@@ -230,3 +230,49 @@ def test_catalogo_ejemplos_integracion_validos(cliente):
         assert slug in metodos
         assert metodos[slug]["unidad"] == 3
         assert cliente.post(URL + slug, json=metodos[slug]["ejemplo"]).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Procedimiento analítico (Modo profesor): POST /api/calcular/integral-analitica
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("funcion", "a", "b", "exacto"),
+    [
+        ("1/(1+x^2)", "2", "3", mpmath.atan(3) - mpmath.atan(2)),  # ejemplo p.54
+        ("x^3 e^x", "0", "1", 6 - 2 * mpmath.e),  # ejemplo p.59
+        ("3x^3 - 10", "-2", "2", mpmath.mpf(-40)),  # ejemplo p.56
+        ("sen(2x) + 3x^3", "0", "1", mpmath.mpf(5) / 4 - mpmath.cos(2) / 2),
+        ("ln(x)", "0", "1", mpmath.mpf(-1)),  # extremo indeterminado: límite
+    ],
+)
+def test_integral_analitica_valor_exacto(cliente, funcion, a, b, exacto):
+    r = cliente.post(URL + "integral-analitica", json={"funcion": funcion, "a": a, "b": b})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert cerca(j["resultado"]["I"], exacto)
+    descripciones = [p["descripcion"] for p in j["pasos"]]
+    assert descripciones == ["Integral a resolver", "Integrando f(x)", "Evaluando de a a b", "Simplificando", "Resultado exacto"]
+    assert r"\boxed" in j["pasos"][-1]["latex"]
+    # Integral definida: al integrar ya se muestran los límites a y b (sin constante C).
+    integrando = j["pasos"][1]["latex"]
+    assert rf"\int_{{{a}}}^{{{b}}}" in integrando and rf"\right]_{{{a}}}^{{{b}}}" in integrando
+    assert "+ C" not in integrando
+
+
+def test_integral_analitica_sin_antiderivada_elemental(cliente):
+    r = cliente.post(URL + "integral-analitica", json={"funcion": "e^(x^2)", "a": "0", "b": "1"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert cerca(j["resultado"]["I"], mpmath.quad(lambda x: mpmath.exp(x**2), [0, 1]))
+    assert j["advertencias"]
+    assert j["pasos"][-1]["descripcion"] == "Sin antiderivada elemental"
+
+
+def test_integral_analitica_rechaza_discontinuidad(cliente):
+    r = cliente.post(URL + "integral-analitica", json={"funcion": "1/x^2", "a": "-1", "b": "1"})
+    assert r.status_code == 422
+
+
+def test_integral_analitica_no_esta_en_el_catalogo(cliente):
+    slugs = {m["slug"] for m in cliente.get("/api/metodos").json()}
+    assert "integral-analitica" not in slugs

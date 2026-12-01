@@ -10,6 +10,7 @@ import type {
   RevisionDTO,
   VerificacionDTO,
 } from '../types/numericos';
+import type { IntegralAnaliticaIn } from '../types/entradas/integracion';
 
 const BASE = '/api';
 
@@ -148,6 +149,11 @@ export function calcular(slug: string, payload: Record<string, unknown>): Promis
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+/** Procedimiento analítico de I = ∫_a^b f(x) dx (Modo profesor, antes de la resolución por el método). */
+export function calcularIntegralAnalitica(d: IntegralAnaliticaIn): Promise<ResultadoNumericoDTO> {
+  return calcular('integral-analitica', { ...d });
 }
 
 export function enviarEvidencia(
